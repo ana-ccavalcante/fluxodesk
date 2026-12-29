@@ -2,7 +2,7 @@
 
 Painel web para acompanhar processos de legalização de empresas que travaram e dependem do retorno de um órgão público, com controle de chamados e prazos.
 
-**[Ver o site funcionando](https://SEU-USUARIO.github.io/fluxodesk/)**
+**[Ver o site funcionando](https://ana-ccavalcante.github.io/fluxodesk/)**
 
 > Projeto de demonstração. Todas as empresas, CNPJs e números de solicitação são fictícios.
 
