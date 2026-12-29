@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluxoDesk — Radar de Processos & SLA (DEMO)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .kpi-card { transition: all 0.2s ease; cursor: pointer; }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.12); }
+    .kpi-active { border-color: #2563eb !important; background-color: #eff6ff !important; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25); }
+    .toast { transition: opacity 0.25s ease, transform 0.25s ease; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- Cabeçalho -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900">
+            FluxoDesk — Radar de Processos &amp; SLA
+          </h1>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+            Versão Demo • Dados Fictícios
+          </span>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+          Painel interativo de demonstração • Última atualização: <strong class="text-slate-700">29/12/2026 às 19:27</strong>
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer shadow-sm">
+          <span>📥 Importar Excel/CSV</span>
+          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden" />
+        </label>
+        <button id="btnExport" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">
+          <span>📤 Exportar CSV</span>
+        </button>
+        <button id="btnResetDemo" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200" title="Restaurar os 6 exemplos fictícios">
+          <span>🔄 Restaurar Demo</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 6 Cards de KPI Clicáveis (Abas de Filtro) -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" id="kpiContainer">
+      <div class="kpi-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm" data-kpi="all">
+        <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Total de Processos</p>
+        <p id="kpiTotal" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+      </div>
+      <div class="kpi-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm" data-kpi="pendentes">
+        <p class="text-xs font-medium text-amber-600 uppercase tracking-wide">Pendentes</p>
+        <p id="kpiPendentes" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+      </div>
+      <div class="kpi-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm" data-kpi="fc">
+        <p class="text-xs font-medium text-blue-600 uppercase tracking-wide">Fale Conosco</p>
+        <p id="kpiFC" class="text-2xl font-bold text-blue-600 mt-1">0</p>
+      </div>
+      <div class="kpi-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm" data-kpi="ouvidoria">
+        <p class="text-xs font-medium text-purple-600 uppercase tracking-wide">Ouvidoria</p>
+        <p id="kpiOuvidoria" class="text-2xl font-bold text-purple-600 mt-1">0</p>
+      </div>
+      <div class="kpi-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm" data-kpi="vencidos">
+        <p class="text-xs font-medium text-rose-600 uppercase tracking-wide">Prazos Vencidos</p>
+        <p id="kpiVencidos" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+      </div>
+      <div class="kpi-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm" data-kpi="resolvidos">
+        <p class="text-xs font-medium text-emerald-600 uppercase tracking-wide">Resolvidos</p>
+        <p id="kpiResolvidos" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- Progresso por Squad -->
+    <section class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm">
+      <h2 class="text-sm font-semibold text-slate-800 mb-3">Progresso de Resolução por Squad</h2>
+      <div id="squadProgress" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- Barra de Busca, Filtros e Modo de Visualização -->
+    <section class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Buscar por chave, ID, CNPJ ou empresa..."
+          class="lg:col-span-2 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <select id="filterSquad" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">Todas as Squads</option>
+        </select>
+        <select id="filterCanal" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">Todos os Canais</option>
+          <option value="Pendente">Sem canal (Pendente)</option>
+          <option value="Fale Conosco">Fale Conosco</option>
+          <option value="Ouvidoria">Ouvidoria</option>
+        </select>
+        <select id="filterStatus" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">Todos os Status</option>
+          <option value="Erro ao acessar documento">Erro ao acessar documento</option>
+          <option value="Erro no órgão">Erro no órgão</option>
+          <option value="Resolvido">Resolvido</option>
+        </select>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex items-center gap-2 text-xs sm:text-sm text-slate-600">
+          <span>Exibindo <strong id="countVisible" class="text-slate-900">0</strong> de <strong id="countTotal" class="text-slate-900">0</strong> processos</span>
+          <button id="btnClearFilters" class="text-blue-600 hover:underline font-medium ml-2">Limpar filtros</button>
+        </div>
+
+        <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden bg-white">
+          <button id="viewTableBtn" class="px-3 py-1.5 text-xs sm:text-sm font-medium bg-blue-600 text-white">Tabela</button>
+          <button id="viewCardsBtn" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50">Cartões</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visualização em Tabela -->
+    <section id="tableView" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+            <tr>
+              <th class="px-4 py-3 text-left font-semibold">Squad</th>
+              <th class="px-4 py-3 text-left font-semibold">Chave / ID</th>
+              <th class="px-4 py-3 text-left font-semibold">Empresa / CNPJ</th>
+              <th class="px-4 py-3 text-left font-semibold">Status</th>
+              <th class="px-4 py-3 text-left font-semibold">Canal / Sol.</th>
+              <th class="px-4 py-3 text-left font-semibold">Prazo</th>
+              <th class="px-4 py-3 text-right font-semibold">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+        </table>
+      </div>
+      <div id="emptyStateTable" class="hidden py-10 text-center text-sm text-slate-500">
+        Nenhum processo encontrado com os filtros atuais.
+      </div>
+    </section>
+
+    <!-- Visualização em Cartões -->
+    <section id="cardsView" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></section>
+
+  </main>
+
+  <!-- Modal de Edição -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Editar Processo</h3>
+          <p id="modalSubtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button id="closeModal" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+      </div>
+      <form id="editForm" class="p-5 space-y-4">
+        <input type="hidden" id="editIndex" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Canal</label>
+            <select id="editCanal" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+              <option value="">Pendente (sem canal)</option>
+              <option value="Fale Conosco">Fale Conosco</option>
+              <option value="Ouvidoria">Ouvidoria</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Nº da Solicitação</label>
+            <input type="text" id="editSol" placeholder="Ex.: 8845120" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Data de Abertura</label>
+            <input type="date" id="editAbertura" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Prazo</label>
+            <input type="date" id="editPrazo" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Status</label>
+          <select id="editStatus" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+            <option value="Erro ao acessar documento">Erro ao acessar documento</option>
+            <option value="Erro no órgão">Erro no órgão</option>
+            <option value="Resolvido">Resolvido</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Observação</label>
+          <textarea id="editObs" rows="3" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" placeholder="Anotações sobre o andamento..."></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" id="cancelModal" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg">Salvar alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast de aviso -->
+  <div id="toast" class="toast fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-lg shadow-lg opacity-0 pointer-events-none translate-y-2">
+    Aviso
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'fluxodesk_portfolio_v1';
+
+    // 6 registros com apenas nomes fictícios de empresas e CNPJs fictícios
+    const DEFAULT_DATA = [
+      {
+        squad: "Equipe A",
+        id: "9001002003004001",
+        chave: "PRJ-1042",
+        resumo: "TechNova Soluções Ltda",
+        criado: "2026-12-20",
+        atualizado: "2026-12-29",
+        status: "Erro ao acessar documento",
+        dataCnpj: "2026-12-19",
+        cnpj: "12.345.678/0001-90",
+        canal: "",
+        numeroSolicitacao: "",
+        dataAbertura: "",
+        prazo: "",
+        observacao: "Aguardando abertura de chamado."
+      },
+      {
+        squad: "Equipe A",
+        id: "9001002003004002",
+        chave: "PRJ-1039",
+        resumo: "Alfa Digital Serviços Ltda",
+        criado: "2026-12-18",
+        atualizado: "2026-12-29",
+        status: "Erro no órgão",
+        dataCnpj: "2026-12-18",
+        cnpj: "23.456.789/0001-01",
+        canal: "Fale Conosco",
+        numeroSolicitacao: "8845120",
+        dataAbertura: "2026-12-22",
+        prazo: "2027-01-05",
+        observacao: "Protocolo em análise no portal."
+      },
+      {
+        squad: "Equipe B",
+        id: "9001002003004003",
+        chave: "PRJ-1035",
+        resumo: "Horizonte Consultoria S/A",
+        criado: "2026-12-15",
+        atualizado: "2026-12-29",
+        status: "Erro no órgão",
+        dataCnpj: "2026-12-14",
+        cnpj: "34.567.890/0001-12",
+        canal: "Ouvidoria",
+        numeroSolicitacao: "9921045",
+        dataAbertura: "2026-12-18",
+        prazo: "2026-12-26",
+        observacao: "Prazo vencido — realizar cobrança."
+      },
+      {
+        squad: "Equipe A",
+        id: "9001002003004004",
+        chave: "PRJ-1031",
+        resumo: "Nuvem Azul Sistemas Ltda",
+        criado: "2026-12-14",
+        atualizado: "2026-12-28",
+        status: "Erro ao acessar documento",
+        dataCnpj: "2026-12-12",
+        cnpj: "45.678.901/0001-23",
+        canal: "",
+        numeroSolicitacao: "",
+        dataAbertura: "",
+        prazo: "",
+        observacao: "Arquivo corrompido no portal."
+      },
+      {
+        squad: "Equipe B",
+        id: "9001002003004005",
+        chave: "PRJ-1028",
+        resumo: "Vértice Engenharia e Projetos Ltda",
+        criado: "2026-12-12",
+        atualizado: "2026-12-29",
+        status: "Resolvido",
+        dataCnpj: "2026-12-10",
+        cnpj: "56.789.012/0001-34",
+        canal: "Fale Conosco",
+        numeroSolicitacao: "8839011",
+        dataAbertura: "2026-12-15",
+        prazo: "2026-12-22",
+        observacao: "Documento baixado e aprovado na plataforma."
+      },
+      {
+        squad: "Equipe A",
+        id: "9001002003004006",
+        chave: "PRJ-1024",
+        resumo: "Lumina Marketing Corporativo Ltda",
+        criado: "2026-12-10",
+        atualizado: "2026-12-29",
+        status: "Resolvido",
+        dataCnpj: "2026-12-08",
+        cnpj: "67.890.123/0001-45",
+        canal: "Ouvidoria",
+        numeroSolicitacao: "9910322",
+        dataAbertura: "2026-12-11",
+        prazo: "2026-12-19",
+        observacao: "Concluído após retorno da ouvidoria."
+      }
+    ];
+
+    let records = loadData();
+    let activeKpi = 'all';
+    let currentView = 'table';
+
+    function loadData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_DATA));
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+      }, 2800);
+    }
+
+    function formatDateBR(iso) {
+      if (!iso) return '—';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    // Data de hoje (AAAA-MM-DD) no fuso horário do computador
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Converte datas de Excel/CSV para AAAA-MM-DD.
+    // Aceita número de série do Excel, AAAA-MM-DD, DD/MM/AAAA e DD/mês/AA
+    function toISODate(value) {
+      const v = String(value ?? '').trim();
+      if (!v) return '';
+      if (/^\d{5}([.,]\d+)?$/.test(v)) {
+        const dias = Math.floor(Number(v.replace(',', '.')));
+        return new Date(Date.UTC(1899, 11, 30) + dias * 86400000).toISOString().split('T')[0];
+      }
+      let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/);
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      m = v.match(/^(\d{1,2})[\/.-](\d{1,2}|[a-zç]{3})[a-zç]*\.?[\/.-](\d{4}|\d{2})(?!\d)/i);
+      if (m) {
+        const meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+        const mes = /^\d/.test(m[2]) ? Number(m[2]) : meses.indexOf(m[2].toLowerCase()) + 1;
+        const ano = m[3].length === 2 ? '20' + m[3] : m[3];
+        if (mes >= 1 && mes <= 12) return `${ano}-${String(mes).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      }
+      return v;
+    }
+
+    function isOverdue(rec) {
+      if (!rec.prazo || rec.status === 'Resolvido') return false;
+      // Vence hoje ainda está no prazo; só conta como vencido a partir do dia seguinte
+      return rec.prazo < todayISO();
+    }
+
+    function getStatusBadge(status) {
+      if (status === 'Resolvido') {
+        return `<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Resolvido</span>`;
+      }
+      if (status === 'Erro no órgão') {
+        return `<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">Erro no órgão</span>`;
+      }
+      return `<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">${status || 'Em análise'}</span>`;
+    }
+
+    function getCanalBadge(canal) {
+      if (canal === 'Fale Conosco') {
+        return `<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Fale Conosco</span>`;
+      }
+      if (canal === 'Ouvidoria') {
+        return `<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">Ouvidoria</span>`;
+      }
+      return `<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Pendente</span>`;
+    }
+
+    function populateSquadFilter() {
+      const sel = document.getElementById('filterSquad');
+      const current = sel.value;
+      const squads = [...new Set(records.map(r => r.squad).filter(Boolean))].sort();
+      sel.innerHTML = `<option value="">Todas as Squads</option>` + squads.map(s => `<option value="${s}">${s}</option>`).join('');
+      sel.value = current;
+    }
+
+    function getFilteredRecords() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const sq = document.getElementById('filterSquad').value;
+      const cn = document.getElementById('filterCanal').value;
+      const st = document.getElementById('filterStatus').value;
+
+      return records.filter(r => {
+        if (activeKpi === 'pendentes' && (r.canal || r.status === 'Resolvido')) return false;
+        if (activeKpi === 'fc' && r.canal !== 'Fale Conosco') return false;
+        if (activeKpi === 'ouvidoria' && r.canal !== 'Ouvidoria') return false;
+        if (activeKpi === 'vencidos' && !isOverdue(r)) return false;
+        if (activeKpi === 'resolvidos' && r.status !== 'Resolvido') return false;
+
+        if (sq && r.squad !== sq) return false;
+        if (cn === 'Pendente' && r.canal) return false;
+        if (cn && cn !== 'Pendente' && r.canal !== cn) return false;
+        if (st && r.status !== st) return false;
+
+        if (q) {
+          const hay = `${r.chave} ${r.id} ${r.cnpj} ${r.resumo} ${r.numeroSolicitacao} ${r.observacao}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderKPIs() {
+      document.getElementById('kpiTotal').textContent = records.length;
+      document.getElementById('kpiPendentes').textContent = records.filter(r => !r.canal && r.status !== 'Resolvido').length;
+      document.getElementById('kpiFC').textContent = records.filter(r => r.canal === 'Fale Conosco').length;
+      document.getElementById('kpiOuvidoria').textContent = records.filter(r => r.canal === 'Ouvidoria').length;
+      document.getElementById('kpiVencidos').textContent = records.filter(r => isOverdue(r)).length;
+      document.getElementById('kpiResolvidos').textContent = records.filter(r => r.status === 'Resolvido').length;
+
+      document.querySelectorAll('.kpi-card').forEach(card => {
+        card.classList.toggle('kpi-active', card.dataset.kpi === activeKpi);
+      });
+    }
+
+    function renderSquadProgress() {
+      const container = document.getElementById('squadProgress');
+      const squads = [...new Set(records.map(r => r.squad).filter(Boolean))].sort();
+      container.innerHTML = squads.map(sq => {
+        const list = records.filter(r => r.squad === sq);
+        const done = list.filter(r => r.status === 'Resolvido').length;
+        const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+        return `
+          <div>
+            <div class="flex justify-between text-xs font-medium text-slate-700 mb-1">
+              <span>${sq}</span>
+              <span>${done}/${list.length} resolvidos (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function render() {
+      populateSquadFilter();
+      renderKPIs();
+      renderSquadProgress();
+
+      const filtered = getFilteredRecords();
+      document.getElementById('countVisible').textContent = filtered.length;
+      document.getElementById('countTotal').textContent = records.length;
+
+      const tbody = document.getElementById('tableBody');
+      const emptyTable = document.getElementById('emptyStateTable');
+      const cardsView = document.getElementById('cardsView');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyTable.classList.remove('hidden');
+        cardsView.innerHTML = `<div class="col-span-full bg-white rounded-xl border border-slate-200 py-10 text-center text-sm text-slate-500">Nenhum processo encontrado com os filtros atuais.</div>`;
+        return;
+      }
+
+      emptyTable.classList.add('hidden');
+
+      tbody.innerHTML = filtered.map(r => {
+        const idx = records.indexOf(r);
+        const overdue = isOverdue(r);
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="font-medium text-slate-800">${r.squad}</span>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <button type="button" onclick="demoLinkClick('card', '${r.chave}')" class="text-blue-600 hover:underline font-semibold text-xs block">
+                ${r.chave} ↗
+              </button>
+              <button type="button" onclick="demoLinkClick('processo', '${r.id}')" class="text-slate-500 hover:text-blue-600 hover:underline text-xs mt-0.5 block">
+                ID: ${r.id} ↗
+              </button>
+            </td>
+            <td class="px-4 py-3 max-w-xs">
+              <p class="text-slate-800 font-medium truncate" title="${r.resumo}">${r.resumo}</p>
+              <p class="text-xs text-slate-500 mt-0.5">CNPJ: ${r.cnpj}${r.observacao ? ` • <span class="italic text-slate-600">${r.observacao}</span>` : ''}</p>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">${getStatusBadge(r.status)}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              ${getCanalBadge(r.canal)}
+              ${r.numeroSolicitacao ? `<p class="text-xs text-slate-500 mt-1">Sol.: ${r.numeroSolicitacao}</p>` : ''}
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="text-xs font-medium ${overdue ? 'text-rose-600 font-bold' : 'text-slate-700'}">
+                ${formatDateBR(r.prazo)} ${overdue ? '⚠️' : ''}
+              </span>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap text-right">
+              <button type="button" onclick="openEditModal(${idx})" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 rounded-md">
+                Editar
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      cardsView.innerHTML = filtered.map(r => {
+        const idx = records.indexOf(r);
+        const overdue = isOverdue(r);
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3 hover:shadow-md transition-shadow">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-xs font-semibold text-slate-500 uppercase">${r.squad}</span>
+                  <div class="flex items-center gap-2 mt-0.5">
+                    <button type="button" onclick="demoLinkClick('card', '${r.chave}')" class="text-sm font-bold text-blue-600 hover:underline">${r.chave} ↗</button>
+                  </div>
+                </div>
+                ${getStatusBadge(r.status)}
+              </div>
+              <p class="text-sm text-slate-800 font-medium">${r.resumo}</p>
+              <div class="text-xs text-slate-500 space-y-0.5">
+                <p>CNPJ: <span class="text-slate-700">${r.cnpj}</span></p>
+                <p><button type="button" onclick="demoLinkClick('processo', '${r.id}')" class="hover:text-blue-600 hover:underline">ID: ${r.id} ↗</button></p>
+                ${r.observacao ? `<p class="italic text-slate-600 pt-1">"${r.observacao}"</p>` : ''}
+              </div>
+            </div>
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                ${getCanalBadge(r.canal)}
+                ${r.prazo ? `<span class="text-xs ${overdue ? 'text-rose-600 font-bold' : 'text-slate-600'}">${formatDateBR(r.prazo)} ${overdue ? '⚠️' : ''}</span>` : ''}
+              </div>
+              <button type="button" onclick="openEditModal(${idx})" class="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 rounded-md">
+                Editar
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function demoLinkClick(tipo, valor) {
+      showToast(`Modo demonstração: este botão abriria o ${tipo} ${valor} no sistema interno.`);
+    }
+
+    function openEditModal(idx) {
+      const r = records[idx];
+      document.getElementById('editIndex').value = idx;
+      document.getElementById('modalSubtitle').textContent = `${r.chave} • ${r.squad} • ${r.cnpj}`;
+      document.getElementById('editCanal').value = r.canal || '';
+      document.getElementById('editSol').value = r.numeroSolicitacao || '';
+      document.getElementById('editAbertura').value = r.dataAbertura || '';
+      document.getElementById('editPrazo').value = r.prazo || '';
+      document.getElementById('editStatus').value = r.status || 'Erro ao acessar documento';
+      document.getElementById('editObs').value = r.observacao || '';
+      document.getElementById('editModal').classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.add('hidden');
+    }
+
+    document.getElementById('closeModal').addEventListener('click', closeEditModal);
+    document.getElementById('cancelModal').addEventListener('click', closeEditModal);
+
+    document.getElementById('editForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const idx = parseInt(document.getElementById('editIndex').value, 10);
+      records[idx].canal = document.getElementById('editCanal').value;
+      records[idx].numeroSolicitacao = document.getElementById('editSol').value.trim();
+      records[idx].dataAbertura = document.getElementById('editAbertura').value;
+      records[idx].prazo = document.getElementById('editPrazo').value;
+      records[idx].status = document.getElementById('editStatus').value;
+      records[idx].observacao = document.getElementById('editObs').value.trim();
+      records[idx].atualizado = todayISO();
+      saveData();
+      closeEditModal();
+      render();
+      showToast('Processo atualizado com sucesso!');
+    });
+
+    document.querySelectorAll('.kpi-card').forEach(card => {
+      card.addEventListener('click', () => {
+        activeKpi = card.dataset.kpi;
+        render();
+      });
+    });
+
+    ['searchInput', 'filterSquad', 'filterCanal', 'filterStatus'].forEach(id => {
+      document.getElementById(id).addEventListener('input', render);
+      document.getElementById(id).addEventListener('change', render);
+    });
+
+    document.getElementById('btnClearFilters').addEventListener('click', () => {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('filterSquad').value = '';
+      document.getElementById('filterCanal').value = '';
+      document.getElementById('filterStatus').value = '';
+      activeKpi = 'all';
+      render();
+    });
+
+    document.getElementById('viewTableBtn').addEventListener('click', () => {
+      currentView = 'table';
+      document.getElementById('tableView').classList.remove('hidden');
+      document.getElementById('cardsView').classList.add('hidden');
+      document.getElementById('viewTableBtn').className = 'px-3 py-1.5 text-xs sm:text-sm font-medium bg-blue-600 text-white';
+      document.getElementById('viewCardsBtn').className = 'px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50';
+    });
+
+    document.getElementById('viewCardsBtn').addEventListener('click', () => {
+      currentView = 'cards';
+      document.getElementById('tableView').classList.add('hidden');
+      document.getElementById('cardsView').classList.remove('hidden');
+      document.getElementById('viewCardsBtn').className = 'px-3 py-1.5 text-xs sm:text-sm font-medium bg-blue-600 text-white';
+      document.getElementById('viewTableBtn').className = 'px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50';
+    });
+
+    document.getElementById('btnResetDemo').addEventListener('click', () => {
+      records = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      activeKpi = 'all';
+      saveData();
+      render();
+      showToast('Dados de demonstração restaurados.');
+    });
+
+    document.getElementById('btnExport').addEventListener('click', () => {
+      const headers = ['Squad', 'ID do processo', 'Chave', 'Resumo', 'Criado', 'Atualizado(a)', 'Status', 'Data do CNPJ', 'CNPJ', 'Canal', 'Número da Solicitação', 'Data de abertura', 'Prazo', 'Observação'];
+      const rows = records.map(r => [
+        r.squad, r.id, r.chave, r.resumo, r.criado, r.atualizado, r.status, r.dataCnpj, r.cnpj, r.canal, r.numeroSolicitacao, r.dataAbertura, r.prazo, r.observacao
+      ]);
+      const csv = [headers, ...rows].map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `FluxoDesk_DEMO_${todayISO()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV exportado com sucesso!');
+    });
+
+    document.getElementById('fileInput').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = evt => {
+        const data = new Uint8Array(evt.target.result);
+        const wb = XLSX.read(data, { type: 'array', raw: true });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        if (json.length) {
+          records = json.map(row => ({
+            squad: String(row['Squad'] || ''),
+            id: String(row['ID do processo'] || row['ID'] || ''),
+            chave: String(row['Chave'] || ''),
+            resumo: String(row['Resumo'] || ''),
+            criado: toISODate(row['Criado']),
+            atualizado: toISODate(row['Atualizado(a)']),
+            status: String(row['Status'] || ''),
+            dataCnpj: toISODate(row['Data do CNPJ']),
+            cnpj: String(row['CNPJ'] || ''),
+            canal: String(row['Canal'] || ''),
+            numeroSolicitacao: String(row['Número da Solicitação'] || ''),
+            dataAbertura: toISODate(row['Data de abertura']),
+            prazo: toISODate(row['Prazo']),
+            observacao: String(row['Observação'] || '')
+          }));
+          saveData();
+          render();
+          showToast(`${records.length} registros importados!`);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    render();
+  </script>
+</body>
+</html>
